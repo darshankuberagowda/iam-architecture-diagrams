@@ -1,0 +1,106 @@
+# Helios Therapeutics — Fictional IAM Policy-as-Code Specification
+# Covers RBAC Role Catalog, ABAC Guardrails, and SoD Rulesets
+schema_version: "1.0"
+organization: "Helios Therapeutics (Fictional)"
+governance_framework:
+  - "NIST SP 800-207 (Zero Trust Architecture)"
+  - "NIST RBAC Standard"
+  - "SOX / GxP 21 CFR Part 11"
+
+rbac_roles:
+  - id: "BR_Clinical_Study_Manager"
+    display_name: "Clinical Study Manager"
+    owner: "VP Clinical Operations"
+    review_cadence: "quarterly"
+    technical_roles:
+      - "Vault_Study_Editor"
+      - "Snowflake_Trial_Reader"
+    permissions:
+      allow:
+        - "vault:study_document:read"
+        - "vault:study_document:write"
+        - "analytics:trial_summary:select"
+      deny:
+        - "vault:study_document:qa_final_approve"
+    abac_guardrails:
+      require_managed_device: true
+      conditions:
+        - "user.region == resource.region"
+        - "user.gxp_training_status == 'CURRENT'"
+
+  - id: "BR_AP_Invoice_Specialist"
+    display_name: "Accounts Payable Invoice Specialist"
+    owner: "Global Controller"
+    review_cadence: "quarterly"
+    technical_roles:
+      - "ERP_AP_Invoice_Entry"
+    permissions:
+      allow:
+        - "erp:invoice:create"
+        - "erp:invoice:edit"
+        - "erp:payment:view_status"
+      deny:
+        - "erp:vendor:create"
+        - "erp:payment:approve_release"
+    abac_guardrails:
+      require_managed_device: true
+      conditions:
+        - "invoice.amount_usd <= 25000"
+        - "user.cost_center == invoice.cost_center"
+
+  - id: "BR_Cloud_Platform_Engineer"
+    display_name: "Cloud Platform Engineer"
+    owner: "Head of Cloud Engineering"
+    review_cadence: "monthly"
+    technical_roles:
+      - "AWS_NonProd_Deployer"
+      - "PAM_Prod_BreakGlass_Eligible"
+    permissions:
+      allow:
+        - "aws:nonprod:deploy"
+        - "aws:prod:read_observability"
+      jit_elevation:
+        enabled: true
+        max_duration_minutes: 120
+        requires_ticket: true
+        requires_fido2_mfa: true
+        target_role: "AWS_Prod_Deploy_Admin"
+
+sod_policies:
+  - rule_id: "SOD-FIN-01"
+    name: "Vendor Creation vs. Payment Release"
+    severity: "CRITICAL"
+    enforcement: "HARD_BLOCK"
+    allow_exception: false
+    conflicting_entitlements:
+      set_a: ["erp:vendor:create", "erp:vendor:modify_bank_details"]
+      set_b: ["erp:payment:approve_release"]
+
+  - rule_id: "SOD-IT-02"
+    name: "Code Authoring vs. Production Deployment"
+    severity: "HIGH"
+    enforcement: "SOFT_BLOCK"
+    allow_exception: true
+    max_exception_days: 90
+    compensating_control: "Peer PR approval + immutable CI/CD pipeline audit + PAM JIT"
+    conflicting_entitlements:
+      set_a: ["devops:repo:merge_main"]
+      set_b: ["aws:prod:deploy"]
+
+  - rule_id: "SOD-IAM-03"
+    name: "Access Request vs. Self-Approval"
+    severity: "CRITICAL"
+    enforcement: "HARD_BLOCK"
+    allow_exception: false
+    conflicting_entitlements:
+      set_a: ["iga:request:submit"]
+      set_b: ["iga:request:self_approve"]
+
+  - rule_id: "SOD-REG-04"
+    name: "GxP Document Authoring vs. QA Final Release"
+    severity: "CRITICAL"
+    enforcement: "HARD_BLOCK"
+    allow_exception: false
+    conflicting_entitlements:
+      set_a: ["vault:study_document:write"]
+      set_b: ["vault:study_document:qa_final_approve"]
